@@ -9,6 +9,7 @@
 import { useEffect, useState, type AnchorHTMLAttributes } from 'react'
 
 export const ROUTES = [
+  '/production',
   '/overview',
   '/channels',
   '/library',
@@ -21,8 +22,8 @@ export const ROUTES = [
 export type Route = (typeof ROUTES)[number]
 
 function normalize(hash: string): Route {
-  const path = hash.replace(/^#/, '').replace(/\/+$/, '') || '/overview'
-  return (ROUTES as readonly string[]).includes(path) ? (path as Route) : '/overview'
+  const path = hash.replace(/^#/, '').replace(/\/+$/, '') || '/production'
+  return (ROUTES as readonly string[]).includes(path) ? (path as Route) : '/production'
 }
 
 /** Subscribe to the current hash route. */

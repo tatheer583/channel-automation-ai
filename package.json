@@ -12,7 +12,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node --env-file-if-exists=.env worker/server.mjs",
+    "test": "node --test worker/studio.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.59.0",

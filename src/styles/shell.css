@@ -35,7 +35,7 @@
   gap: 16px;
   padding: 18px 14px;
   overflow-y: auto;
-  background: linear-gradient(180deg, rgba(17, 17, 27, 0.92), rgba(11, 11, 19, 0.94));
+  background: #101614;
   border-right: 1px solid var(--border);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -280,7 +280,7 @@
     padding: 0 14px;
   }
 
-  .topbar__menu {
+  .topbar > .topbar__menu {
     display: inline-flex;
   }
 

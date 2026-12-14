@@ -10,10 +10,15 @@ import CaptionsPage from './pages/Captions'
 import CalendarPage from './pages/Calendar'
 import SettingsPage from './pages/Settings'
 
+import Production from './pages/Production'
+
 function RoutedApp() {
   const route = useRoute()
   let page: ReactNode
   switch (route) {
+    case '/production':
+      page = <Production />
+      break
     case '/overview':
       page = <OverviewPage />
       break

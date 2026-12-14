@@ -7,7 +7,7 @@
   color-scheme: dark;
 
   /* Surfaces */
-  --bg: #07070c;
+  --bg: #0b100f;
   --panel: rgba(255, 255, 255, 0.03);
   --panel-strong: rgba(255, 255, 255, 0.06);
   --border: rgba(255, 255, 255, 0.08);
@@ -19,10 +19,10 @@
   --text-3: #9296ae;
 
   /* Accents (overridden per [data-accent]) */
-  --accent: #8b7bff;
-  --accent-2: #57a0ff;
+  --accent: #359775;
+  --accent-2: #56b398;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(139, 123, 255, 0.15);
+  --accent-soft: rgba(91, 202, 151, 0.15);
   --accent-grad: linear-gradient(135deg, var(--accent), var(--accent-2));
 
   /* Status */
@@ -100,8 +100,8 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1100px 520px at 12% -8%, rgba(139, 123, 255, 0.1), transparent 60%),
-    radial-gradient(900px 420px at 96% -4%, rgba(87, 160, 255, 0.07), transparent 55%);
+    radial-gradient(1100px 520px at 12% -8%, rgba(91, 202, 151, 0.1), transparent 60%),
+    radial-gradient(900px 420px at 96% -4%, rgba(30, 100, 80, 0.06), transparent 55%);
 }
 
 h1,
