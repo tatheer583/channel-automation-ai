@@ -20,7 +20,7 @@ const json = (body, headers = {}) => ({
 })
 
 async function request(url, options = {}) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(600000), ...options })
+  const response = await fetch(url, { signal: AbortSignal.timeout(600000), ...options, redirect: 'error' })
   if (!response.ok) {
     const info = await response.json().catch(() => ({}))
     let detail = String(info.error?.message || info.detail?.message || info.error_description || '')
@@ -76,16 +76,23 @@ export async function prepare(job, folder, save, previousScripts = []) {
         ),
       )
     ).json()
-    const draft = JSON.parse(
+    const generated = JSON.parse(
       result.candidates?.[0]?.content?.parts
         ?.filter((p) => !p.thought)
         .map((p) => p.text)
         .join('') || '{}',
     )
-    for (const key of ['title', 'script', 'visual', 'youtube', 'instagram', 'facebook']) {
-      if (typeof draft[key] !== 'string' || !draft[key].trim())
+    const draft = {}
+    const limits = { title: 100, script: 1500, visual: 6000, youtube: 4500, instagram: 2200, facebook: 4500 }
+    for (const [key, limit] of Object.entries(limits)) {
+      const value = generated?.[key]
+      if (typeof value !== 'string' || !value.trim())
         throw new Error('Gemini returned an incomplete draft. Retry generation.')
+      if (value.length > limit || value.includes('\0'))
+        throw new Error('Gemini returned invalid draft text. Retry generation.')
+      draft[key] = value
     }
+    if (typeof generated.focusPhrase === 'string') draft.focusPhrase = generated.focusPhrase.slice(0, 100)
     if (job.dailyDate) {
       if (repeatedScript(draft.script, previousScripts)) {
         if (!attempt) continue
@@ -182,6 +189,21 @@ export async function prepare(job, folder, save, previousScripts = []) {
   stage('Ready for your review')
 }
 
+const localVideo = ['-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0']
+
+export async function validateImport(file) {
+  try {
+    const { stdout } = await exec('ffprobe', [
+      '-v', 'error', ...localVideo, '-select_streams', 'V:0',
+      '-show_entries', 'stream=width,height', '-of', 'json', file,
+    ], { timeout: 15000, windowsHide: true })
+    const stream = JSON.parse(stdout).streams?.[0]
+    return Boolean(stream && stream.width > 0 && stream.height > 0)
+  } catch {
+    return false
+  }
+}
+
 async function duration(file) {
   const probe = await exec('ffprobe', [
     '-v',
@@ -190,8 +212,9 @@ async function duration(file) {
     'format=duration',
     '-of',
     'csv=p=0',
+    '-protocol_whitelist', 'file',
     file,
-  ])
+  ], { timeout: 15000, windowsHide: true })
   return Number(probe.stdout.trim())
 }
 
@@ -223,8 +246,10 @@ export async function render(source, audio, folder, mode) {
       'error',
       '-y',
       ...(retime ? [] : ['-stream_loop', '-1']),
+      ...localVideo,
       '-i',
       path.resolve(source),
+      '-protocol_whitelist', 'file',
       '-i',
       path.resolve(audio),
       '-map',

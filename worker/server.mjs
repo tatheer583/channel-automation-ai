@@ -9,12 +9,13 @@ import {
   readFileSync,
   writeFileSync,
   renameSync,
+  unlinkSync,
   createReadStream,
   statSync,
 } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { prepare, publish, requirements } from './providers.mjs'
+import { prepare, publish, requirements, validateImport } from './providers.mjs'
 
 const targets = ['youtube', 'instagram', 'facebook']
 const mime = {
@@ -31,6 +32,7 @@ function fail(message, status = 400) {
   throw Object.assign(new Error(message), { status })
 }
 async function body(req, limit) {
+  if (Number(req.headers['content-length']) > limit) fail('File or request exceeds the size limit.', 413)
   const chunks = []
   let length = 0
   for await (const chunk of req) {
@@ -39,6 +41,19 @@ async function body(req, limit) {
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
+}
+async function readObject(req, limit) {
+  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    fail('Expected JSON.', 415)
+  const bytes = await body(req, limit)
+  let input
+  try {
+    input = JSON.parse(bytes)
+  } catch {
+    fail('Invalid JSON.')
+  }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('Expected a JSON object.')
+  return input
 }
 function serveFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) fail('File unavailable.', 404)
@@ -199,12 +214,26 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
       res.end(JSON.stringify(value))
     }
     res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Content-Security-Policy', [
+      "default-src 'self'",
+      "script-src 'self' https://accounts.google.com/gsi/client",
+      "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+      "connect-src 'self' blob: data: https://accounts.google.com/gsi/ https://*.googleapis.com",
+      "img-src 'self' blob: data: https://*.googleusercontent.com https://*.ytimg.com",
+      "media-src 'self' blob: data:",
+      "frame-src https://accounts.google.com/gsi/",
+      "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+    ].join('; '))
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     try {
       if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || ''))
         fail('Local access required.', 403)
-      const url = new URL(req.url, 'http://' + req.headers.host)
+      const origin = 'http://' + req.headers.host
+      const url = new URL(req.url, origin)
+      if (url.origin !== origin || !req.url.startsWith('/') || req.url.startsWith('//'))
+        fail('Invalid request target.', 400)
       if (
         req.method !== 'GET' &&
         (req.headers.origin !== url.origin || req.headers['x-studio-action'] !== '1')
@@ -212,7 +241,7 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
         fail('Open the local studio to continue.', 403)
       if (url.pathname.startsWith('/api/') || url.pathname === '/oauth/youtube') {
         res.setHeader('Cache-Control', 'no-store')
-        if (!(await authorize(req, res, url.pathname, reply, body))) return
+        if (!(await authorize(req, res, url.pathname, reply, readObject))) return
       }
       if (url.pathname === '/api/studio' && req.method === 'GET')
         return reply({
@@ -224,8 +253,8 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
           jobs: [...jobs.values()].sort((a, b) => b.created.localeCompare(a.created)),
         })
       if (url.pathname === '/api/daily' && req.method === 'POST') {
-        const input = JSON.parse(await body(req, 4096))
-        if (typeof input.enabled !== 'boolean' || typeof input.niche !== 'string' ||
+        const input = await readObject(req, 4096)
+        if (typeof input.enabled !== 'boolean' || typeof input.time !== 'string' || typeof input.niche !== 'string' ||
             input.niche.length > 500 || !['motion','google'].includes(input.mode) ||
             !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.time)) fail('Check the daily plan fields.')
         if (input.enabled && (!input.niche.trim() || !ffmpeg || !connections().gemini || !connections().voice))
@@ -284,6 +313,7 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
         const code = url.searchParams.get('code')
         if (!code) fail('Google sign-in was cancelled.')
         const result = await fetch('https://oauth2.googleapis.com/token', {
+          redirect: 'error',
           method: 'POST',
           signal: AbortSignal.timeout(30000),
           body: new URLSearchParams({
@@ -306,15 +336,14 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
         return
       }
       if (url.pathname === '/api/connections' && req.method === 'POST') {
-        const input = JSON.parse(await body(req, 32768))
-        if (!input || typeof input !== 'object' || Array.isArray(input)) fail('Enter account credentials.')
+        const input = await readObject(req, 32768)
         for (const [key, value] of Object.entries(input)) {
           if (
             !knownKeys.has(key) ||
             typeof value !== 'string' ||
             !value.trim() ||
             value.length > 8192 ||
-            /[\r\n]/.test(value)
+            /\p{Cc}/u.test(value)
           )
             fail('Invalid credential field.')
         }
@@ -324,9 +353,11 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
         return reply({ saved: true })
       }
       if (url.pathname === '/api/jobs' && req.method === 'POST') {
-        const input = JSON.parse(await body(req, 16384))
-        const topic = String(input.topic || '').trim(),
-          domain = String(input.domain || '').trim()
+        const input = await readObject(req, 16384)
+        if (typeof input.topic !== 'string' || typeof (input.domain ?? '') !== 'string')
+          fail('Enter a text topic and channel direction.')
+        const topic = input.topic.trim()
+        const domain = (input.domain ?? '').trim()
         if (
           !topic ||
           topic.length > 500 ||
@@ -384,23 +415,28 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
           job.stage = 'Closed without publishing'
           save(job)
         } else if (action === 'source' && job.status === 'awaiting source') {
+          if (req.headers['content-type']?.split(';')[0].toLowerCase() !== 'video/mp4')
+            fail('Choose an MP4 export.', 415)
+          const temporary = path.join(folder(job), 'source.tmp')
           job.status = 'receiving'
           save(job)
           try {
             const video = await body(req, 150 * 1024 * 1024)
             if (video.subarray(4, 8).toString() !== 'ftyp') fail('Choose an MP4 export.')
-            writeFileSync(path.join(folder(job), 'source.tmp'), video)
-            renameSync(path.join(folder(job), 'source.tmp'), path.join(folder(job), 'source.mp4'))
+            writeFileSync(temporary, video)
+            if (!(await validateImport(temporary))) fail('Choose an MP4 with a readable video track.')
+            renameSync(temporary, path.join(folder(job), 'source.mp4'))
           } catch (e) {
             job.status = 'awaiting source'
             save(job)
+            if (existsSync(temporary)) unlinkSync(temporary)
             throw e
           }
           void produce(job)
         } else if (action === 'resume' && job.status === 'failed') {
           void produce(job)
         } else if (action === 'approve' && job.status === 'review') {
-          const input = JSON.parse(await body(req, 32768))
+          const input = await readObject(req, 32768)
           if (job.status !== 'review') fail('This review has already closed.', 409)
           const chosen = input.targets ?? job.targets
           if (!Array.isArray(chosen) || !chosen.length || chosen.some((p) => !job.targets.includes(p)))
@@ -441,7 +477,8 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
       if (!file.startsWith(dist + path.sep)) fail('Invalid path.', 403)
       serveFile(req, res, file)
     } catch (err) {
-      reply({ error: err.message }, err.status || 400)
+      if (err.status) reply({ error: err.message }, err.status)
+      else reply({ error: 'Studio request failed. Check the input and try again.' }, 400)
     }
   })
   let timer

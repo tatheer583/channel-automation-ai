@@ -22,7 +22,7 @@ export function ownerAuth(root) {
   const cookie = (token, seconds) =>
     'channel_session=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + seconds
 
-  return async function authorize(req, res, route, reply, body) {
+  return async function authorize(req, res, route, reply, readObject) {
     const token = req.headers.cookie?.match(/(?:^|;\s*)channel_session=([a-f0-9]{64})(?:;|$)/)?.[1]
     const now = Date.now()
     for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id)
@@ -44,7 +44,7 @@ export function ownerAuth(root) {
         return false
       }
       attempts.push(now)
-      const input = JSON.parse(await body(req, 4096))
+      const input = await readObject(req, 4096)
       const reset = route === '/api/reset'
       const matches = typeof input?.email === 'string' &&
         input.email.trim().toLowerCase() === config.email.toLowerCase()

@@ -184,6 +184,11 @@ export async function uploadVideo(
   }
   const uploadUrl = init.headers.get('Location') ?? init.headers.get('location')
   if (!uploadUrl) throw new Error('Google did not return an upload URL.')
+  const destination = new URL(uploadUrl)
+  if (destination.protocol !== 'https:' || !destination.hostname.endsWith('.googleapis.com') ||
+      destination.port || destination.username || destination.password) {
+    throw new Error('Unexpected YouTube upload destination.')
+  }
 
   const CHUNK = 8 * 1024 * 1024
   let offset = 0
@@ -193,6 +198,7 @@ export async function uploadVideo(
     const end = Math.min(offset + CHUNK, file.size)
     const chunk = file.slice(offset, end, file.type || 'video/mp4')
     const put = await fetch(uploadUrl, {
+      redirect: 'error',
       method: 'PUT',
       headers: {
         'Content-Type': file.type || 'video/mp4',
@@ -223,6 +229,7 @@ export async function uploadVideo(
 
   // Finalization probe.
   const probe = await fetch(uploadUrl, {
+    redirect: 'error',
     method: 'PUT',
     headers: { 'Content-Range': `bytes */${file.size}` },
   })

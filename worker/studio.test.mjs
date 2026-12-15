@@ -648,6 +648,14 @@ describe('End-to-end production and publishing (server.mjs + providers.mjs + rea
     })
     assert.equal(invalidUpload.status, 400)
     assert.equal(invalidUpload.json.error, 'Choose an MP4 export.')
+    const incomplete = await requestLocal(studio.port, {
+      method: 'POST',
+      pathname: `/api/jobs/${created.json.id}/source`,
+      headers: { 'content-type': 'video/mp4' },
+      body: fixtures.sourceMp4.subarray(0, 32),
+    })
+    assert.equal(incomplete.status, 400)
+    assert.equal(existsSync(path.join(studio.root, created.json.id, 'source.tmp')), false)
 
     const stillAwaiting = await waitForJob(
       studio.port,
@@ -1043,6 +1051,22 @@ describe('Retry, resume, receipt preservation and worker restart recovery', () =
 })
 
 describe('HTTP security guards, input validation and error handling (worker/server.mjs)', () => {
+  it('restricts scripts and rejects invalid request formats without echoing private input', async () => {
+    const studio = await startStudioServer()
+    activeServers.push(studio)
+    const { port } = studio
+    const response = await requestLocal(port, { pathname: '/api/studio' })
+    assert.equal(response.headers['x-content-type-options'], 'nosniff')
+    assert.match(response.headers['content-security-policy'], /script-src 'self' https:\/\/accounts.google.com\/gsi\/client;/)
+    const malformed = await requestLocal(port, {
+      method: 'POST', pathname: '/api/connections',
+      headers: { 'content-type': 'application/json' }, body: 'unfinished private setting',
+    })
+    assert.equal(malformed.json.error, 'Invalid JSON.')
+    const wrongType = await postJson(port, '/api/jobs', {}, { 'content-type': 'text/plain' })
+    assert.equal(wrongType.status, 415)
+    assert.equal((await postJson(port, '/api/jobs', { topic: ['example'] })).status, 400)
+  })
   it('enforces local Host, same-origin CSRF header, request validation, range bounds, and path traversal checks', async () => {
     const studio = await startStudioServer()
     activeServers.push(studio)
