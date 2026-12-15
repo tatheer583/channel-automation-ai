@@ -1690,3 +1690,36 @@ describe('Google CLI handoff', () => {
     }
   })
 })
+
+describe('Daily YouTube production', () => {
+  it('renders one captioned motion draft, requires approval and reserves a private future release across restart', async () => {
+    setAllProviderEnv()
+    const mock = createProviderMock(fixtures)
+    fetchRouter = mock.handler
+    const studio = await startStudioServer()
+    activeServers.push(studio)
+    const plan = { enabled: true, niche: 'Solar energy for homeowners', time: '18:00', mode: 'motion' }
+    const savePlan = () => postJson(studio.port, '/api/daily', plan)
+    assert.equal((await savePlan()).status, 200)
+    assert.equal((await savePlan()).status, 200)
+    const state = (await requestLocal(studio.port, { pathname: '/api/studio' })).json
+    assert.equal(state.jobs.length, 1)
+    const [job] = state.jobs
+    const reviewed = await waitForJob(studio.port, job.id, j => j.status === 'review')
+    assert.ok(existsSync(path.join(studio.root, job.id, 'captions.srt')))
+    assert.ok(!mock.calls.some(c => c.url.includes('/upload/youtube') || c.url.endsWith('/interactions')))
+    const approve = '/api/jobs/' + job.id + '/approve'
+    assert.equal((await postJson(studio.port, approve, reviewed.copy)).status, 409)
+    const publishAt = state.daily.nextSlot
+    assert.equal((await postJson(studio.port, approve, { ...reviewed.copy, publishAt })).status, 202)
+    await waitForJob(studio.port, job.id, j => j.status === 'submitted')
+    const session = mock.calls.find(c => c.url.includes('/upload/youtube'))
+    assert.deepEqual(session.json.status, { privacyStatus: 'private', publishAt, containsSyntheticMedia: true })
+    const restarted = await startStudioServer({ root: studio.root })
+    activeServers.push(restarted)
+    const afterRestart = (await requestLocal(restarted.port, { pathname: '/api/studio' })).json
+    assert.equal(afterRestart.jobs.length, 1)
+    assert.equal(afterRestart.daily.enabled, true)
+    assert.ok(afterRestart.daily.nextSlot > publishAt)
+  })
+})

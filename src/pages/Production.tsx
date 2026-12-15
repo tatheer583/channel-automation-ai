@@ -25,6 +25,8 @@ const names = {
 type Copy = Record<Platform | 'title' | 'visual' | 'script', string>
 interface Job {
   id: string
+  dailyDate?: string
+  publishAt?: string
   topic: string
   status: string
   stage: string
@@ -35,7 +37,16 @@ interface Job {
   receipts: Partial<Record<Platform, string>>
   errors: Partial<Record<Platform, string>>
 }
+interface DailyPlan {
+  enabled: boolean
+  time: string
+  niche: string
+  mode: string
+  zone: string
+  nextSlot: string
+}
 interface Studio {
+  daily: DailyPlan
   signIns: Record<string, string>
   googleTools: Record<string, boolean>
   jobs: Job[]
@@ -88,7 +99,30 @@ function Destinations({
   )
 }
 
-function Review({ job, run, busy }: { job: Job; run: Run; busy: boolean }) {
+function DailySchedule({ plan, run, busy }: { plan: DailyPlan; run: Run; busy: boolean }) {
+  const [niche, setNiche] = useState(plan.niche)
+  const [time, setTime] = useState(plan.time)
+  const [mode, setMode] = useState(plan.mode)
+  const save = (enabled: boolean) => run(() => action('daily', { enabled, time, niche, mode }))
+  return (
+    <form className="cut-card cut-fields" onSubmit={e => { e.preventDefault(); void save(true) }}>
+      <h3><Layers3 size={20} /> Daily YouTube schedule · {plan.enabled ? 'Active' : 'Paused'}</h3>
+      <p>Get one narrated Short to review each day. After you approve the final cut, YouTube handles the timed release.</p>
+      <label>Channel brief<input required maxLength={500} value={niche} placeholder="Travel tips for first-time visitors to Hunza, narrated in Urdu" onChange={e => setNiche(e.target.value)} /></label>
+      <div className="daily-options">
+        <label>Release time · {plan.zone}<input required type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
+        <label>Visuals<select value={mode} onChange={e => setMode(e.target.value)}>
+          <option value="motion">Animated captions · local render</option>
+          <option value="google">AI footage · Gemini video API access required</option>
+        </select></label>
+      </div>
+      <div className="cut-actions"><button className="cut-submit" disabled={busy}>{plan.enabled ? 'Save schedule' : 'Start daily drafts'}</button>
+      {plan.enabled && <button type="button" disabled={busy} onClick={() => run(() => action('daily', { ...plan, enabled: false }))}>Pause new drafts</button>}</div>
+    </form>
+  )
+}
+
+function Review({ job, run, busy, slot }: { job: Job; run: Run; busy: boolean; slot: string }) {
   const [draft, setDraft] = useState(job.copy!)
   const [selected, setSelected] = useState(job.targets)
   return (
@@ -109,23 +143,23 @@ function Review({ job, run, busy }: { job: Job; run: Run; busy: boolean }) {
           </label>
         ))}
         <p>
-          {selected.length
+          {job.dailyDate ? 'Approve a private YouTube upload for public release on ' + new Date(slot).toLocaleString() + '.' : selected.length
             ? 'Approval submits this cut publicly to ' + selected.map((p) => names[p]).join(', ') + '.'
             : 'Select a destination to publish.'}
         </p>
         <button
           className="cut-submit"
           disabled={busy || !selected.length}
-          onClick={() => run(() => action('jobs/' + job.id + '/approve', { ...draft, targets: selected }))}
+          onClick={() => run(() => action('jobs/' + job.id + '/approve', { ...draft, targets: selected, publishAt: slot }))}
         >
-          <Send size={15} /> Approve &amp; publish
+          <Send size={15} /> {job.dailyDate ? 'Approve & schedule' : 'Approve & publish'}
         </button>
       </div>
     </div>
   )
 }
 
-function QueueItem({ job, run, busy }: { job: Job; run: Run; busy: boolean }) {
+function QueueItem({ job, run, busy, slot }: { job: Job; run: Run; busy: boolean; slot: string }) {
   const base = 'jobs/' + job.id + '/'
   return (
     <article className="cut-job">
@@ -136,7 +170,7 @@ function QueueItem({ job, run, busy }: { job: Job; run: Run; busy: boolean }) {
         </div>
         <span>{job.status}</span>
       </header>
-      <p>{job.stage}</p>
+      <p>{job.stage}{job.publishAt && ' · ' + new Date(job.publishAt).toLocaleString()}</p>
       {job.error && <p role="alert">{job.error}</p>}
       {job.status === 'awaiting source' && (
         <label className="cut-fields">
@@ -160,7 +194,7 @@ function QueueItem({ job, run, busy }: { job: Job; run: Run; busy: boolean }) {
           Resume production
         </button>
       )}
-      {job.status === 'review' && job.copy && <Review job={job} run={run} busy={busy} />}
+      {job.status === 'review' && job.copy && <Review slot={slot} job={job} run={run} busy={busy} />}
       <div className="cut-actions">
         {['review', 'submitted', 'publishing', 'check delivery'].includes(job.status) && (
           <>
@@ -275,9 +309,9 @@ export default function Production() {
       <header className="cut-hero">
         <div>
           <h2>
-            What’s the story<span>?</span>
+            Production desk
           </h2>
-          <p>Start with a topic. Review your narrated short before it goes live.</p>
+          <p>Generate a daily Short, review the final cut and choose when it goes live.</p>
         </div>
         <span className="worker-status" data-online={!!studio && !offline}>
           {offline ? 'Worker offline' : studio ? 'Worker online' : 'Connecting…'}
@@ -297,6 +331,11 @@ export default function Production() {
           {message}
         </p>
       )}
+      {studio && !offline && <DailySchedule plan={studio.daily} run={run} busy={busy} />}
+      {offline && <section className="cut-card cut-fields"><h3>Open your production worker</h3>
+        <p>The daily queue runs on your computer. Open the local studio to connect accounts and review videos.</p>
+        <div className="cut-actions"><a href="http://127.0.0.1:4180/#/production">Open local studio</a>
+        <a href="https://github.com/tatheer583/channel-automation-ai/blob/main/docs/SETUP.md">First-time setup</a></div></section>}
       <div className="cut-columns">
         <form
           className="cut-card cut-fields"
@@ -442,7 +481,7 @@ export default function Production() {
           </div>
         )}
         {jobs.map((job) => (
-          <QueueItem job={job} run={run} busy={busy || offline} key={job.id} />
+          <QueueItem slot={studio!.daily.nextSlot} job={job} run={run} busy={busy || offline} key={job.id} />
         ))}
       </section>
     </div>

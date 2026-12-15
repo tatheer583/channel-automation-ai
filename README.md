@@ -8,6 +8,12 @@ It combines a React studio UI with a lightweight local Node.js production worker
 
 ---
 
+## Daily YouTube Shorts
+
+Open **Production desk → Daily YouTube schedule** in the local studio. Set your channel brief, language and release time once. The worker writes one new draft per local day, records the voice, renders timed captions and saves the final video for review. The default animated-caption format renders locally. Choose AI footage if your Gemini API project supports video generation.
+
+Review the cut, edit its title and description, then choose **Approve & schedule**. YouTube receives a private upload with a future release time. The desk shows the reserved time and upload receipt. [Daily setup and account requirements](./docs/SETUP.md#daily-youtube-schedule)
+
 ## How the Production Desk Works
 
 1. **Brief** — Enter a topic, optional channel niche/direction, video source mode, and destination platforms (`YouTube`, `Instagram`, `Facebook`).
@@ -71,7 +77,7 @@ An honest list of current boundaries (full details in **[docs/SETUP.md](./docs/S
 - **Gemini video & text model access:** `gemini-omni-1.2-flash` (`/v1beta/interactions`) and `gemini-3.5-flash-lite` depend on your Google AI Studio access, region, and account tier. Override `GEMINI_TEXT_MODEL` / `GEMINI_VIDEO_MODEL` in `.env` or use **`import` mode** (attach an exported MP4 up to 150 MB) when automatic video generation is unavailable.
 - **Unofficial CLI modes (`flow` / `notebooklm`):** Rely on externally installed, signed-in `gflow` / `notebooklm` CLIs rather than official Google Cloud APIs. They can break on session expiration or upstream changes, and raw CLI output is suppressed from job errors to protect session credentials.
 - **Narration & render constraints:** Narration must last **3–90 seconds** (`ffprobe` enforced). Output is fixed at **720×1280 (9:16), 30 fps, H.264 + AAC 48 kHz stereo**, discards original video audio, and optionally burns in timed subtitles with a downloadable SRT file.
-- **Immediate public publishing only:** Approval publishes publicly right away (`privacyStatus: "public"` with `containsSyntheticMedia: true` on YouTube, `video_state: "PUBLISHED"` on Facebook, immediate `media_publish` on Instagram). Scheduled `publishAt`, draft/private toggles, custom thumbnails, and caption track uploads are not yet supported in the worker.
+- **Release timing** — Daily YouTube approvals reserve a future public release. One-off productions submit immediately after approval.
 - **YouTube quota** defaults to 100 upload calls per day. Check your project limits in Google Cloud. [YouTube quota guide](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits)
 - **Meta / Instagram requirements:** Instagram requires a **Professional (Business/Creator)** account linked to a Facebook Page, Meta App Review / Live mode permissions for public publishing, and a valid long-lived Page Access Token. Upload targets are verified against `https://rupload.facebook.com`, and Instagram container polling times out after ~5 minutes (60 × 5s).
 - **Local-only runtime:** The worker binds strictly to `127.0.0.1` and enforces same-origin checks. GitHub Pages hosts only the static UI (Production Desk shows offline there, while the browser-only tools continue working locally).

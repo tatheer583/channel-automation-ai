@@ -57,7 +57,8 @@ export async function prepare(job, folder, save) {
     stage('Writing script and captions')
     const prompt =
       'Create an accurate short social video for this creative brief: ' +
-      JSON.stringify({ topic: job.topic, domain: job.domain }) +
+      JSON.stringify({ topic: job.topic, domain: job.domain, avoidRecentTitles: job.recentTitles }) +
+      (job.dailyDate ? ' Choose one fresh, specific angle within this niche for today. Keep the title under 75 characters.' : '') +
       '. Return JSON with string fields title (max 90 characters), script (25–32 spoken words), visual (15 second shot list), youtube (searchable description), instagram and facebook (platform-specific captions). Open with a concrete hook and deliver one useful takeaway. Use the requested narration language. Lead the title and first YouTube sentence with a natural search phrase. Write a concise Instagram hook and a conversational Facebook question. Include one to three relevant hashtags per post. Avoid unsupported claims, fabricated numbers and keyword stuffing. Make the visual brief a vertical shot sequence timed to the script, with no text overlays or dialogue.'
     const result = await (
       await request(
@@ -81,6 +82,10 @@ export async function prepare(job, folder, save) {
       if (typeof draft[key] !== 'string' || !draft[key].trim())
         throw new Error('Gemini returned an incomplete draft. Retry generation.')
     }
+    if (job.dailyDate) {
+      job.topic = draft.title
+      draft.title = draft.title.slice(0, 80).trimEnd() + ' | elevenlabs.io'
+    }
     job.copy = draft
     save()
   }
@@ -90,7 +95,15 @@ export async function prepare(job, folder, save) {
       stage('Attach the exported video')
       return
     }
-    if (['flow', 'notebooklm'].includes(job.mode)) {
+    if (job.mode === 'motion') {
+      stage('Rendering animated background')
+      const temporary = path.join(folder, 'motion.mp4')
+      await exec('ffmpeg', ['-nostdin','-loglevel','error','-y','-f','lavfi','-i',
+        'gradients=s=360x640:r=25:c0=0x102b36:c1=0x287f79:c2=0x182743:n=3:speed=0.02',
+        '-t','8','-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast',temporary],
+        { timeout: 120000, windowsHide: true })
+      await rename(temporary, source)
+    } else if (['flow', 'notebooklm'].includes(job.mode)) {
       stage(job.mode === 'flow' ? 'Generating in Flow' : 'Generating NotebookLM overview')
       await generateWithGoogleTool(job, source, save)
     } else {
@@ -207,7 +220,7 @@ export async function render(source, audio, folder) {
   )
 }
 
-export async function publish(platform, file, copy) {
+export async function publish(platform, file, copy, publishAt) {
   if (platform === 'youtube') {
     const tokens = await (
       await request('https://oauth2.googleapis.com/token', {
@@ -226,7 +239,7 @@ export async function publish(platform, file, copy) {
       json(
         {
           snippet: { title: copy.title, description: copy.youtube, categoryId: '22' },
-          status: { privacyStatus: 'public', containsSyntheticMedia: true },
+          status: { ...(publishAt ? { privacyStatus: 'private', publishAt } : { privacyStatus: 'public' }), containsSyntheticMedia: true },
         },
         headers,
       ),

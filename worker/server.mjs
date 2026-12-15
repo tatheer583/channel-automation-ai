@@ -141,7 +141,7 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
       job.stage = 'Uploading to ' + platform
       save(job)
       try {
-        job.receipts[platform] = await upload(platform, path.join(folder(job), 'final.mp4'), job.copy)
+        job.receipts[platform] = await upload(platform, path.join(folder(job), 'final.mp4'), job.copy, job.publishAt)
         delete job.errors[platform]
       } catch (err) {
         job.errors[platform] = err.message
@@ -149,11 +149,43 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
       save(job)
     }
     job.status = job.targets.every((p) => job.receipts[p]) ? 'submitted' : 'check delivery'
-    job.stage = job.status === 'submitted' ? 'All uploads acknowledged' : 'Check channels before retrying'
+    job.stage = job.status === 'submitted' ? (job.publishAt ? 'Scheduled on YouTube' : 'All uploads acknowledged') : 'Check channels before retrying'
     save(job)
   }
 
-  return http.createServer(async (req, res) => {
+  const planFile = path.join(root, 'daily.json')
+  let daily = existsSync(planFile) ? JSON.parse(readFileSync(planFile, 'utf8')) :
+    { enabled: false, niche: '', time: '18:00', mode: 'motion' }
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const dateKey = (date) => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-')
+  function nextSlot() {
+    const now = new Date()
+    const slot = new Date(now)
+    const [hour, minute] = daily.time.split(':').map(Number)
+    const reserved = new Set([...jobs.values()].filter(j => j.publishAt).map(j => dateKey(new Date(j.publishAt))))
+    for (;;) {
+      slot.setHours(hour, minute, 0, 0)
+      if (slot.getTime() > now.getTime() + 15*60000 && slot.getHours() === hour && !reserved.has(dateKey(slot))) return slot.toISOString()
+      slot.setDate(slot.getDate()+1)
+    }
+  }
+  function startJob(job) {
+    mkdirSync(folder(job))
+    jobs.set(job.id, job)
+    void produce(job)
+  }
+  function dailyTick() {
+    if (!daily.enabled || !ffmpeg || !connections().gemini || !connections().voice) return
+    const day = dateKey(new Date())
+    const previous = [...jobs.values()].filter(j => j.dailyDate)
+    if (previous.some(j => j.dailyDate === day)) return
+    startJob({ id: randomUUID(), created: new Date().toISOString(), dailyDate: day,
+      domain: daily.niche, topic: 'Daily edition · ' + day, mode: daily.mode, captions: true,
+      recentTitles: previous.flatMap(j => j.copy?.title ? [j.copy.title] : []).slice(-14),
+      targets: ['youtube'], receipts: {}, errors: {}, stage: 'Starting' })
+  }
+
+  const server = http.createServer(async (req, res) => {
     function reply(value, status = 200) {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(value))
@@ -172,12 +204,27 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
         fail('Open the local studio to continue.', 403)
       if (url.pathname === '/api/studio' && req.method === 'GET')
         return reply({
+          daily: { ...daily, zone, nextSlot: nextSlot() },
           ffmpeg,
           googleTools,
           signIns,
           connections: connections(),
           jobs: [...jobs.values()].sort((a, b) => b.created.localeCompare(a.created)),
         })
+      if (url.pathname === '/api/daily' && req.method === 'POST') {
+        const input = JSON.parse(await body(req, 4096))
+        if (typeof input.enabled !== 'boolean' || typeof input.niche !== 'string' ||
+            input.niche.length > 500 || !['motion','google'].includes(input.mode) ||
+            !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.time)) fail('Check the daily plan fields.')
+        if (input.enabled && (!input.niche.trim() || !ffmpeg || !connections().gemini || !connections().voice))
+          fail('Enter a channel brief and configure Gemini, ElevenLabs and FFmpeg first.')
+        const plan = { enabled: input.enabled, niche: input.niche.trim(), time: input.time, mode: input.mode }
+        writeFileSync(planFile + '.tmp', JSON.stringify(plan))
+        renameSync(planFile + '.tmp', planFile)
+        daily = plan
+        dailyTick()
+        return reply({ saved: true })
+      }
       const login = /^\/api\/(flow|notebooklm)\/login$/.exec(url.pathname)
       if (login && req.method === 'POST') {
         const key = login[1]
@@ -272,7 +319,7 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
           !topic ||
           topic.length > 500 ||
           domain.length > 500 ||
-          !['google', 'flow', 'notebooklm', 'import'].includes(input.mode)
+          !['motion', 'google', 'flow', 'notebooklm', 'import'].includes(input.mode)
         )
           fail('Check the topic and video source.')
         if (
@@ -298,9 +345,7 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
           errors: {},
           stage: 'Starting',
         }
-        mkdirSync(folder(job))
-        jobs.set(job.id, job)
-        void produce(job)
+        startJob(job)
         return reply(job, 202)
       }
       const match =
@@ -355,12 +400,23 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
             if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > limit)
               fail('Check the ' + key + ' text and length.')
           }
+          if (job.dailyDate) {
+            const slot = nextSlot()
+            if (input.publishAt !== slot) fail('The next available time changed. Review the new time and approve again.', 409)
+            job.publishAt = slot
+          }
           for (const key of ['title', ...chosen]) job.copy[key] = input[key].trim()
           job.targets = [...new Set(chosen)]
           job.approvedAt = new Date().toISOString()
           void deliver(job)
         } else if (action === 'retry' && job.approvedAt && job.status === 'check delivery') {
-          void deliver(job)
+          if (job.publishAt && Date.parse(job.publishAt) < Date.now()+15*60000) {
+            delete job.publishAt
+            delete job.approvedAt
+            job.status = 'review'
+            job.stage = 'Approve a new release time'
+            save(job)
+          } else void deliver(job)
         } else fail('Action unavailable at this stage.', 409)
         return reply(job, 202)
       }
@@ -376,6 +432,14 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
       reply({ error: err.message }, err.status || 400)
     }
   })
+  let timer
+  server.on('listening', () => {
+    dailyTick()
+    timer = setInterval(dailyTick, 30000)
+    timer.unref()
+  })
+  server.on('close', () => clearInterval(timer))
+  return server
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 4180)

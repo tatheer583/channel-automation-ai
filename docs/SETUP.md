@@ -37,6 +37,16 @@ The worker prints its local URL (default `http://127.0.0.1:4180`). Open that add
 
 ---
 
+## Daily YouTube schedule
+
+1. Open the local production desk. Under **Connections → Configure accounts**, save your Google AI Studio API key, ElevenLabs API key and voice ID. Connect YouTube using a Google desktop OAuth client with YouTube Data API v3 enabled.
+2. In **Daily YouTube schedule**, enter your niche, audience and narration language. Select a time in the displayed computer time zone and click **Start daily drafts**. The first draft starts immediately. Keep the worker running on an awake computer for new drafts. On Windows, run `powershell -ExecutionPolicy Bypass -File .\start-at-login.ps1` from the project folder once to start the worker now and at subsequent sign-ins.
+3. Choose **Animated captions** for a locally animated background with timed narration and subtitles. **AI footage** uses a separate Gemini video API request and requires model access. The Gemini text model has a free tier. Your API project's quotas and billing govern API calls. [Gemini model pricing](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
+4. Watch the cut and check the title, claims and description. Daily titles include ElevenLabs attribution for your free plan. Keep the credit when editing. Free-plan narration is for noncommercial work and has a monthly allowance. [ElevenLabs publishing terms](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform)
+5. Click **Approve & schedule** for the displayed time. The worker reserves one daily release per local calendar date and leaves 15 minutes for uploading and processing. Late approvals move to the next available slot. YouTube handles the release after it accepts the upload, even if the computer goes offline. View or cancel an accepted schedule in YouTube Studio. [YouTube scheduling](https://developers.google.com/youtube/v3/docs/videos#status.publishAt)
+
+Pausing stops future draft creation. Existing drafts remain available for review. A restart picks up the current day without generating a backlog for missed days. A failed render can be resumed from the production queue. For an interrupted upload, check YouTube Studio before retrying.
+
 ## 3. Storing Credentials (`.env` vs. In-App Settings)
 
 Only the local Node worker reads provider credentials. They are never sent to the browser or committed to Git (`.env` and `.studio/` are both listed in `.gitignore`).
@@ -160,7 +170,7 @@ Please review these current technical and platform constraints before running li
 
 ### Publishing & Platform Policy Limitations
 - **Immediate public publishing only:** Clicking **Approve & publish** submits the video publicly right away:
-  - **YouTube:** Uploads with `privacyStatus: "public"`, `containsSyntheticMedia: true`, and `categoryId: "22"` (People & Blogs). There is currently no `publishAt` scheduling, private/unlisted option, custom thumbnail upload, tag list, or caption-track attachment in the worker.
+  - **YouTube** uses a private upload with a future publication time for daily cuts. One-off productions request immediate public visibility. Both set the synthetic media disclosure.
   - **Facebook:** Publishes immediately with `video_state: "PUBLISHED"`.
   - **Instagram:** Publishes immediately via `/media_publish` as soon as container processing reaches `FINISHED`.
 - **YouTube quota** defaults to 100 upload calls per day. Check your project limits in Google Cloud. [YouTube quota guide](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits)
