@@ -2,9 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import './styles/access.css'
 
-const local = ['127.0.0.1', 'localhost'].includes(location.hostname)
-const studio = 'http://127.0.0.1:4180/'
-
 async function submit(action: string, payload = {}) {
   const response = await fetch('/api/' + action, {
     method: 'POST',
@@ -22,7 +19,7 @@ export async function signOut() {
 }
 
 export default function OwnerAccess({ children }: { children: ReactNode }) {
-  const [state, setState] = useState(local ? 'checking' : 'launch')
+  const [state, setState] = useState('checking')
   const [reset, setReset] = useState(false)
   const [project, setProject] = useState('')
   const [sent, setSent] = useState(false)
@@ -30,7 +27,6 @@ export default function OwnerAccess({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!local) return
     let active = true
     async function check() {
       try {
@@ -54,10 +50,6 @@ export default function OwnerAccess({ children }: { children: ReactNode }) {
       <section>
         <strong><LockKeyhole size={18} /> ChannelAI</strong>
         <h1>{firstTime ? 'Set up your studio' : reset ? 'Set your password' : 'Private studio'}</h1>
-        {state === 'launch' && <>
-          <p>Open the studio on your production computer to sign in and manage your videos.</p>
-          <a href={studio}>Open secure sign-in →</a>
-        </>}
         {state === 'checking' && <p>Checking your session…</p>}
         {state === 'offline' && <p>Start your production worker to sign in.</p>}
         {state === 'setup' && <><p>Connect a Firebase project on this computer to enable owner sign-in.</p>

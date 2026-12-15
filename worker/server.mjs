@@ -126,7 +126,8 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
     job.error = ''
     save(job)
     try {
-      await generate(job, folder(job), () => save(job))
+      const previous = job.dailyDate ? recentDaily(job.id).map(item => item.copy.script) : []
+      await generate(job, folder(job), () => save(job), previous)
     } catch (err) {
       job.status = 'failed'
       job.error = err.message
@@ -175,6 +176,12 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
     jobs.set(job.id, job)
     void produce(job)
   }
+  function recentDaily(excludeId) {
+    return [...jobs.values()]
+      .filter(item => item.dailyDate && item.id !== excludeId && item.copy?.script)
+      .sort((a, b) => b.created.localeCompare(a.created))
+      .slice(0, 14)
+  }
   function dailyTick() {
     if (!daily.enabled || !ffmpeg || !connections().gemini || !connections().voice) return
     const day = dateKey(new Date())
@@ -182,7 +189,7 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
     if (previous.some(j => j.dailyDate === day)) return
     startJob({ id: randomUUID(), created: new Date().toISOString(), dailyDate: day,
       domain: daily.niche, topic: 'Daily edition · ' + day, mode: daily.mode, captions: true,
-      recentTitles: previous.flatMap(j => j.copy?.title ? [j.copy.title] : []).slice(-14),
+      recentTitles: recentDaily().map(item => item.copy.title),
       targets: ['youtube'], receipts: {}, errors: {}, stage: 'Starting' })
   }
 

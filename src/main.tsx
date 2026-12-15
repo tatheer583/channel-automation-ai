@@ -7,8 +7,13 @@ import './styles/pages.css'
 import App from './App.tsx'
 import OwnerAccess from './OwnerAccess.tsx'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <OwnerAccess><App /></OwnerAccess>
-  </StrictMode>,
-)
+import { SearchDemo } from './components/SearchReview'
+import './styles/showcase.css'
+
+if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode><OwnerAccess><App /></OwnerAccess></StrictMode>,
+  )
+} else {
+  createRoot(document.getElementById('demo')!).render(<SearchDemo />)
+}

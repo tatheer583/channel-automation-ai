@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import StudioSetup from '../components/StudioSetup'
+import { SearchReview } from '../components/SearchReview'
 import '../styles/production.css'
 
 const platforms = ['youtube', 'instagram', 'facebook'] as const
@@ -22,7 +23,7 @@ const names = {
   instagram: 'Instagram',
   facebook: 'Facebook',
 }
-type Copy = Record<Platform | 'title' | 'visual' | 'script', string>
+type Copy = Record<Platform | 'title' | 'visual' | 'script', string> & { focusPhrase?: string }
 interface Job {
   id: string
   dailyDate?: string
@@ -142,6 +143,8 @@ function Review({ job, run, busy, slot }: { job: Job; run: Run; busy: boolean; s
             />
           </label>
         ))}
+        {selected.includes('youtube') && <SearchReview title={draft.title} description={draft.youtube}
+          initial={typeof draft.focusPhrase === 'string' ? draft.focusPhrase : ''} />}
         <p>
           {job.dailyDate ? 'Approve a private YouTube upload for public release on ' + new Date(slot).toLocaleString() + '.' : selected.length
             ? 'Approval submits this cut publicly to ' + selected.map((p) => names[p]).join(', ') + '.'

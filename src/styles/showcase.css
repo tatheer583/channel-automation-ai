@@ -1,0 +1,15 @@
+.showcase { width: min(1100px, 92%); margin: auto; padding-bottom: 72px; }
+.showcase nav { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 24px 0; }
+.showcase nav strong { margin-right: auto; font-size: 22px; letter-spacing: -.05em; }
+.showcase a { color: #abf7ce; font-weight: 600; }
+.showcase header {
+  padding: clamp(28px, 6vw, 80px);
+  background: linear-gradient(90deg,#071f1df5,#0a231e91 65%,#102f3526),url('/landscape.jpg') center / cover;
+  border-radius: 22px;
+}
+.showcase h1 { font-size: clamp(35px, 5vw, 66px); line-height: 1.04; letter-spacing: -.055em; margin: 0; }
+.showcase header a { display: inline-block; background: #abf7ce; color: #0c211c; padding: 12px 20px; border-radius: 10px; }
+.showcase > section { margin-top: 48px; }
+.showcase h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.045em; }
+.showcase > section > p, .showcase header p { max-width: 72ch; color: #c6d8ce; margin: 12px 0 24px; line-height: 1.65; }
+.showcase header p { max-width: 54ch; color: white; font-size: 18px; }

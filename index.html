@@ -8,12 +8,42 @@
     <meta name="theme-color" content="#08080d" />
     <meta
       name="description"
-      content="ChannelAI Studio turns a topic into a narrated short with a final review before publishing to your channels."
+      content="Create daily YouTube Shorts with Gemini scripts, ElevenLabs narration and FFmpeg captions. Try the free title and description checker and review every upload."
     />
-    <title>ChannelAI — AI Channel Automation Platform</title>
+    <title>ChannelAI | Open-source YouTube Shorts automation and SEO checker</title>
+    <link rel="canonical" href="https://tatheer583.github.io/channel-automation-ai/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tatheer583.github.io/channel-automation-ai/" />
+    <meta property="og:title" content="ChannelAI · Open-source YouTube Shorts automation" />
+    <meta property="og:description" content="Try a free YouTube title and description check. Generate narrated Shorts locally and approve each release." />
+    <meta property="og:image" content="https://tatheer583.github.io/channel-automation-ai/landscape.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="showcase">
+        <nav><strong>ChannelAI</strong>
+          <a href="https://github.com/tatheer583/channel-automation-ai">GitHub ↗</a>
+          <a href="http://127.0.0.1:4180/">Open local studio</a>
+        </nav>
+        <header>
+          <h1>Daily YouTube Shorts.<br />You choose what goes live.</h1>
+          <p>ChannelAI is an open-source video studio. Turn a channel brief into narrated, captioned Shorts and review each cut before YouTube schedules it.</p>
+          <a href="https://github.com/tatheer583/channel-automation-ai#quick-start">Install ChannelAI</a>
+        </header>
+        <section>
+          <h2>YouTube title and description checker</h2>
+          <p>Try adding “Hunza Valley” to the opening sentence. The preview checks your phrase in the title and first 150 characters as you type. Your edits stay in this tab.</p>
+          <div id="demo"></div>
+        </section>
+        <section>
+          <h2>How daily production works</h2>
+          <p>Gemini drafts the script. ChannelAI compares it with up to 14 recent daily scripts before requesting footage or ElevenLabs narration. FFmpeg renders a vertical MP4 with timed subtitles on your computer.</p>
+          <p>Watch the cut, edit the description and approve a release slot. YouTube handles the scheduled release. You can also publish individual cuts to Instagram and Facebook Reels.</p>
+          <a href="https://github.com/tatheer583/channel-automation-ai/blob/main/docs/SETUP.md">Set up Firebase sign-in and video providers ↗</a>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

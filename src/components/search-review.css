@@ -1,0 +1,27 @@
+.search-review {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+  background: #0c1715;
+  border: 1px solid #304840;
+  padding: 20px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.search-review small, .search-review li { color: #abf7ce; font-size: 14px; }
+.search-review ul { margin: 0; padding: 0; list-style: none; }
+.search-review p { margin: 0; color: #bbcdc6; }
+.search-demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; }
+.search-demo label { display: grid; gap: 6px; font-weight: 600; margin-bottom: 14px; }
+.search-demo input, .search-demo textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  background: #0b1413;
+  border: 1px solid #48605a;
+  border-radius: 8px;
+  color: #fff;
+  font: inherit;
+  font-weight: 400;
+}

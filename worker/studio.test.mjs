@@ -10,6 +10,7 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { promisify } from 'node:util'
 import { prepare, publish, render, requirements } from './providers.mjs'
 import { createStudio } from './server.mjs'
+import { containsPhrase, repeatedScript } from '../src/lib/editorial.mjs'
 
 const exec = promisify(execFile)
 
@@ -1751,6 +1752,25 @@ describe('Firebase owner access', () => {
 })
 
 describe('Daily YouTube production', () => {
+  it('checks whole phrases and near repeats across punctuation and case', () => {
+    assert.ok(containsPhrase('HUNZA — Valley in April', 'Hunza valley'))
+    assert.ok(containsPhrase('وادی ہنزہ کی سیر', 'وادی ہنزہ'))
+    assert.ok(!containsPhrase('Carpet weaving', 'car'))
+    assert.ok(repeatedScript(SAMPLE_DRAFT.script.replace('Sunlight', 'Light'), [SAMPLE_DRAFT.script]))
+    assert.ok(!repeatedScript('Travel tips for the Karakoram Highway', [SAMPLE_DRAFT.script]))
+  })
+
+  it('stops repeated scripts after one rewrite and before footage or speech', async () => {
+    setGenerationEnv()
+    const mock = createProviderMock(fixtures)
+    fetchRouter = mock.handler
+    const job = { topic: 'Solar power', dailyDate: '2026-12-15', mode: 'google' }
+    await assert.rejects(prepare(job, fixtureDir, () => {}, [SAMPLE_DRAFT.script]), /Both scripts repeated/)
+    assert.equal(mock.calls.length, 2)
+    assert.ok(mock.calls.every(call => call.url.endsWith(':generateContent')))
+    assert.equal(job.copy, undefined)
+  })
+
   it('renders one captioned motion draft, requires approval and reserves a private future release across restart', async () => {
     setAllProviderEnv()
     const mock = createProviderMock(fixtures)

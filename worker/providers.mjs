@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import path from 'node:path'
 import { subtitles } from './subtitles.mjs'
+import { repeatedScript } from '../src/lib/editorial.mjs'
 import { generateWithGoogleTool } from './google-tools.mjs'
 
 const exec = promisify(execFile)
@@ -46,19 +47,21 @@ export const requirements = {
   facebook: ['META_PAGE_TOKEN', 'FACEBOOK_PAGE_ID'],
 }
 
-export async function prepare(job, folder, save) {
+export async function prepare(job, folder, save, previousScripts = []) {
   const source = path.join(folder, 'source.mp4')
   const audio = path.join(folder, 'voice.mp3')
   const stage = (name) => {
     job.stage = name
     save()
   }
-  if (!job.copy) {
-    stage('Writing script and captions')
+  for (let attempt = 0; !job.copy; attempt++) {
+    stage(attempt ? 'Rewriting a repeated daily script' : 'Writing script and captions')
     const prompt =
       'Create an accurate short social video for this creative brief: ' +
       JSON.stringify({ topic: job.topic, domain: job.domain, avoidRecentTitles: job.recentTitles }) +
+      ' Include a short viewer search phrase in a field named focusPhrase.' +
       (job.dailyDate ? ' Choose one fresh, specific angle within this niche for today. Keep the title under 75 characters.' : '') +
+      (attempt ? ' The last script repeated previous material. Pick a different subject and example.' : '') +
       '. Return JSON with string fields title (max 90 characters), script (25–32 spoken words), visual (15 second shot list), youtube (searchable description), instagram and facebook (platform-specific captions). Open with a concrete hook and deliver one useful takeaway. Use the requested narration language. Lead the title and first YouTube sentence with a natural search phrase. Write a concise Instagram hook and a conversational Facebook question. Include one to three relevant hashtags per post. Avoid unsupported claims, fabricated numbers and keyword stuffing. Make the visual brief a vertical shot sequence timed to the script, with no text overlays or dialogue.'
     const result = await (
       await request(
@@ -83,6 +86,10 @@ export async function prepare(job, folder, save) {
         throw new Error('Gemini returned an incomplete draft. Retry generation.')
     }
     if (job.dailyDate) {
+      if (repeatedScript(draft.script, previousScripts)) {
+        if (!attempt) continue
+        throw new Error('Both scripts repeated recent material. Resume for a new angle. No voice or footage requested.')
+      }
       job.topic = draft.title
       draft.title = draft.title.slice(0, 80).trimEnd() + ' | elevenlabs.io'
     }
