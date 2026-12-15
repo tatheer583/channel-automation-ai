@@ -1,11 +1,21 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 export function ownerAuth(root) {
   const file = path.join(root, 'firebase.json')
   const config = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
-  const ready = Boolean(config.apiKey && config.uid && config.email)
+  const ready = Boolean(config.apiKey && config.email && (config.uid || config.projectId))
+  async function firebase(method, payload) {
+    const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:' + method + '?key=' + encodeURIComponent(config.apiKey), {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    })
+    return { ok: response.ok, data: await response.json() }
+  }
   const sessions = new Map()
   let attempts = []
   const lifetime = 3600
@@ -18,7 +28,7 @@ export function ownerAuth(root) {
     for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id)
     const authenticated = ready && sessions.has(token)
     if (route === '/api/session' && req.method === 'GET') {
-      reply({ ready, authenticated })
+      reply({ ready, authenticated, enrollment: ready && !config.uid ? config.projectId : undefined })
       return false
     }
     if (route === '/api/logout' && req.method === 'POST') {
@@ -39,25 +49,53 @@ export function ownerAuth(root) {
       const matches = typeof input?.email === 'string' &&
         input.email.trim().toLowerCase() === config.email.toLowerCase()
       if (!matches || (!reset && (typeof input.password !== 'string' || !input.password))) {
-        if (reset) reply({ sent: true })
+        if (!config.uid) reply({ error: 'Enter the email linked to the studio owner.' }, 400)
+        else if (reset) reply({ sent: true })
         else reply({ error: 'Check your email and password.' }, 401)
         return false
+      }
+      if (!config.uid && reset) {
+        if (input.project !== config.projectId) {
+          reply({ error: 'Confirm the Firebase project first.' }, 400)
+          return false
+        }
+        const created = await firebase('signUp', {
+          email: config.email,
+          password: randomBytes(32).toString('base64url') + 'aB2!',
+          returnSecureToken: true,
+        })
+        if (!created.ok && created.data.error?.message !== 'EMAIL_EXISTS') {
+          reply({ error: 'Firebase could not create the owner. Check email/password sign-in and try again.' }, 503)
+          return false
+        }
       }
       const method = reset ? 'sendOobCode' : 'signInWithPassword'
       const payload = reset ? { email: config.email, requestType: 'PASSWORD_RESET' } :
         { email: config.email, password: input.password, returnSecureToken: true }
-      const result = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:' + method + '?key=' + encodeURIComponent(config.apiKey), {
-        method: 'POST',
-        redirect: 'error',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(15000),
-      })
-      const data = await result.json()
+      const { ok, data } = await firebase(method, payload)
+      if (!reset && !config.uid && ok && data.localId && data.idToken) {
+        const lookup = await firebase('lookup', { idToken: data.idToken })
+        const user = lookup.data.users?.[0]
+        if (!lookup.ok || user?.localId !== data.localId ||
+            user.email?.toLowerCase() !== config.email.toLowerCase()) {
+          reply({ error: 'Firebase could not confirm the studio owner.' }, 403)
+          return false
+        }
+        if (!user.emailVerified) {
+          const verification = await firebase('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: data.idToken })
+          reply({ error: verification.ok ? 'Open the verification link sent to your email, then sign in again.' : 'Unable to send verification. Try again later.' }, 403)
+          return false
+        }
+        if (!config.uid) {
+          writeFileSync(file + '.tmp', JSON.stringify({ ...config, uid: user.localId }), { mode: 0o600 })
+          renameSync(file + '.tmp', file)
+          config.uid = user.localId
+        }
+      }
       if (reset) {
-        if (result.ok) reply({ sent: true })
+        if (ok) reply({ sent: true })
         else reply({ error: 'Firebase could not send the reset link. Try again later.' }, 503)
-      } else if (result.ok && data.localId === config.uid && data.idToken) {
+      } else if (ok && config.uid && data.localId === config.uid && data.idToken) {
         const id = randomBytes(32).toString('hex')
         sessions.delete(token)
         sessions.set(id, now + lifetime * 1000)

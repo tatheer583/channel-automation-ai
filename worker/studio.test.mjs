@@ -1692,6 +1692,36 @@ describe('Google CLI handoff', () => {
 })
 
 describe('Firebase owner access', () => {
+  it('enrolls only the verified owner and stores the UID after sign-in', async () => {
+    const initial = await startStudioServer()
+    activeServers.push(initial)
+    const file = path.join(initial.root, 'firebase.json')
+    const email = 'creator@example.com'
+    writeFileSync(file, JSON.stringify({ email, apiKey: 'test', projectId: 'studio' }))
+    const studio = await startStudioServer({ root: initial.root, authorize: undefined })
+    activeServers.push(studio)
+    const { port } = studio
+    const calls = []
+    let verified = false
+    fetchRouter = async (url, options) => {
+      const method = new URL(url).pathname.split(':').pop()
+      calls.push(method)
+      if (method === 'lookup') return jsonResponse({ users: [{ email, localId: 'owner', emailVerified: verified }] })
+      if (method === 'sendOobCode') return jsonResponse({ email })
+      assert.equal(JSON.parse(options.body).email, email)
+      return jsonResponse({ localId: 'owner', idToken: 'secret' })
+    }
+    assert.equal((await postJson(port, '/api/reset', { email: 'wrong@example.com', project: 'studio' })).status, 400)
+    assert.equal((await postJson(port, '/api/reset', { email, project: 'studio' })).status, 200)
+    assert.deepEqual(calls, ['signUp', 'sendOobCode'])
+    const login = () => postJson(port, '/api/login', { email, password: 'example' })
+    assert.equal((await login()).status, 403)
+    assert.equal(JSON.parse(readFileSync(file)).uid, undefined)
+    verified = true
+    assert.equal((await login()).status, 200)
+    assert.equal(JSON.parse(readFileSync(file)).uid, 'owner')
+  })
+
   it('locks every private endpoint by default and rejects a different Firebase UID', async () => {
     const locked = await startStudioServer({ authorize: undefined })
     activeServers.push(locked)
