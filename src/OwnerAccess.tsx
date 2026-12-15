@@ -49,7 +49,7 @@ export default function OwnerAccess({ children }: { children: ReactNode }) {
     <main className="owner-access">
       <section>
         <strong><LockKeyhole size={18} /> ChannelAI</strong>
-        <h1>{firstTime ? 'Set up your studio' : reset ? 'Set your password' : 'Private studio'}</h1>
+        <h1>{firstTime ? 'Set up your studio' : reset ? 'Set your password' : 'Sign in to ChannelAI'}</h1>
         {state === 'checking' && <p>Checking your session…</p>}
         {state === 'offline' && <p>Start your production worker to sign in.</p>}
         {state === 'setup' && <><p>Connect a Firebase project on this computer to enable owner sign-in.</p>
@@ -79,7 +79,7 @@ export default function OwnerAccess({ children }: { children: ReactNode }) {
           {message && <p role="status">{message}</p>}
           <button disabled={busy}>{busy ? 'Please wait…' : requestLink ? 'Email password link' : 'Sign in'}</button>
           <button type="button" disabled={busy} onClick={() => { setSent(true); setReset(!requestLink); setMessage('') }}>
-            {requestLink ? 'I already have a password · Sign in' : 'Set or reset password'}
+            {requestLink ? 'I already have a password · Sign in' : 'Forgot password?'}
           </button>
         </form>}
       </section>

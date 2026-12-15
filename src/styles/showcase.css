@@ -8,7 +8,10 @@
   border-radius: 22px;
 }
 .showcase h1 { font-size: clamp(35px, 5vw, 66px); line-height: 1.04; letter-spacing: -.055em; margin: 0; }
-.showcase header a { display: inline-block; background: #abf7ce; color: #0c211c; padding: 12px 20px; border-radius: 10px; }
+.showcase .studio-links { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.showcase .owner-login, .showcase .studio-links a:first-child { display: inline-block; background: #abf7ce; color: #0c211c; padding: 12px 20px; border-radius: 10px; }
+.showcase .studio-links a:last-child { color: white; text-decoration: underline; text-underline-offset: 4px; }
+.showcase header small { display: block; margin-top: 14px; color: #eef8f3; }
 .showcase > section { margin-top: 48px; }
 .showcase h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.045em; }
 .showcase > section > p, .showcase header p { max-width: 72ch; color: #c6d8ce; margin: 12px 0 24px; line-height: 1.65; }
