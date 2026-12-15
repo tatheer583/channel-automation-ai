@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { ownerAuth } from './auth.mjs'
 import { randomUUID, createHash } from 'node:crypto'
 import path from 'node:path'
 import {
@@ -63,7 +64,7 @@ function serveFile(req, res, file) {
     .pipe(res)
 }
 
-export function createStudio({ root = '.studio', generate = prepare, upload = publish } = {}) {
+export function createStudio({ root = '.studio', generate = prepare, upload = publish, authorize = ownerAuth(root) } = {}) {
   mkdirSync(root, { recursive: true })
   const credentialsFile = path.join(root, 'accounts.json')
   const knownKeys = new Set(Object.values(requirements).flat())
@@ -202,6 +203,10 @@ export function createStudio({ root = '.studio', generate = prepare, upload = pu
         (req.headers.origin !== url.origin || req.headers['x-studio-action'] !== '1')
       )
         fail('Open the local studio to continue.', 403)
+      if (url.pathname.startsWith('/api/') || url.pathname === '/oauth/youtube') {
+        res.setHeader('Cache-Control', 'no-store')
+        if (!(await authorize(req, res, url.pathname, reply, body))) return
+      }
       if (url.pathname === '/api/studio' && req.method === 'GET')
         return reply({
           daily: { ...daily, zone, nextSlot: nextSlot() },

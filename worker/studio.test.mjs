@@ -145,7 +145,7 @@ function postJson(port, pathname, payload, headers = {}) {
 async function startStudioServer(options = {}) {
   const ownsRoot = !options.root
   const root = options.root || mkdtempSync(path.join(os.tmpdir(), 'channel-studio-root-'))
-  const server = createStudio({ ...options, root })
+  const server = createStudio({ authorize: () => true, ...options, root })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
   return {
@@ -1688,6 +1688,35 @@ describe('Google CLI handoff', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('Firebase owner access', () => {
+  it('locks every private endpoint by default and rejects a different Firebase UID', async () => {
+    const locked = await startStudioServer({ authorize: undefined })
+    activeServers.push(locked)
+    for (const pathname of ['/api/studio', '/api/jobs/123/preview', '/api/jobs/123/subtitles', '/oauth/youtube']) {
+      assert.equal((await requestLocal(locked.port, { pathname })).status, 401)
+    }
+    assert.equal((await postJson(locked.port, '/api/connections', {})).status, 401)
+    const email = 'owner@example.com'
+    writeFileSync(path.join(locked.root, 'firebase.json'), JSON.stringify({ email, uid: 'owner', apiKey: 'test' }))
+    const server = await startStudioServer({ root: locked.root, authorize: undefined })
+    activeServers.push(server)
+    const { port } = server
+    const login = () => postJson(port, '/api/login', { email, password: 'example' })
+    fetchRouter = async () => jsonResponse({ localId: 'other', idToken: 'secret' })
+    assert.equal((await login()).status, 401)
+    fetchRouter = async () => jsonResponse({ localId: 'owner', idToken: 'secret' })
+    const result = await login()
+    assert.deepEqual(result.json, { authenticated: true })
+    const cookie = result.headers['set-cookie'][0]
+    assert.match(cookie, /HttpOnly/)
+    const headers = { cookie: cookie.split(';')[0] }
+    const studio = () => requestLocal(port, { pathname: '/api/studio', headers })
+    assert.equal((await studio()).status, 200)
+    await postJson(port, '/api/logout', {}, headers)
+    assert.equal((await studio()).status, 401)
   })
 })
 

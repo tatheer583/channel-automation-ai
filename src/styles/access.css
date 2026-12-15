@@ -1,0 +1,37 @@
+.owner-access {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(115deg, #061c18ec, #07131387), url('/landscape.jpg') center / cover;
+  color: #f7fffa;
+}
+.owner-access section {
+  width: min(100%, 420px);
+  padding: clamp(24px, 5vw, 42px);
+  border: 1px solid #ffffff24;
+  border-radius: 24px;
+  background: #0c1917f5;
+  box-shadow: 0 20px 75px #0005;
+}
+.owner-access strong { display: flex; align-items: center; gap: 10px; color: #abf7ce; }
+.owner-access h1 { font-size: 34px; letter-spacing: -.04em; margin: 22px 0; }
+.owner-access p { line-height: 1.6; margin-bottom: 20px; color: #c1d6cd; }
+.owner-access form, .owner-access label { display: grid; gap: 12px; }
+.owner-access input, .owner-access button, .owner-access a {
+  display: block;
+  padding: 13px;
+  border: 1px solid #40504c;
+  border-radius: 10px;
+  background: #101f1d;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+.owner-access button:first-of-type, .owner-access a {
+  background: #abf7ce;
+  color: #081d18;
+  text-align: center;
+  font-weight: 700;
+  margin-top: 8px;
+}

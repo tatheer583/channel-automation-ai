@@ -37,6 +37,16 @@ The worker prints its local URL (default `http://127.0.0.1:4180`). Open that add
 
 ---
 
+## Personal sign-in
+
+The public GitHub Pages site opens the local sign-in page. Use the same computer that runs the worker. Set up Firebase Authentication with Email/Password enabled, then create the owner in Authentication → Users. Store the account's exact Firebase UID, email and Firebase Web API key in the local, Git-ignored file `.studio/firebase.json` and restart the worker.
+
+```json
+{ "uid": "OWNER_UID", "email": "owner@example.com", "apiKey": "FIREBASE_WEB_API_KEY" }
+```
+
+Use **Set or reset password** on the sign-in page to receive a Firebase link. Only the configured UID can open the studio. Sessions expire after one hour or a worker restart. Sign out from the top bar. Scheduled production runs in the background independently of browser sign-in. Protect the Windows account and local files since someone with filesystem access can change the configuration.
+
 ## Daily YouTube schedule
 
 1. Open the local production desk. Under **Connections → Configure accounts**, save your Google AI Studio API key, ElevenLabs API key and voice ID. Connect YouTube using a Google desktop OAuth client with YouTube Data API v3 enabled.

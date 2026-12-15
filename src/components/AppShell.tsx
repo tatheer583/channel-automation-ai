@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Link, navigate, type Route } from '../lib/router'
 import { cx, Toaster } from './ui'
+import { signOut } from '../OwnerAccess'
 
 export const NAV_ITEMS: { route: Route; label: string; description: string; icon: ReactNode }[] = [
   {
@@ -192,10 +193,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             <h1 className="topbar__title">{current.label}</h1>
             <span className="topbar__desc">{current.description}</span>
           </div>
-          <span className="topbar__chip">
-            <Clapperboard size={13} aria-hidden="true" />
-            Creator studio
-          </span>
+          <button className="btn" type="button" onClick={() => void signOut()}>Sign out</button>
         </header>
 
         <main className="content" id="main-content" ref={mainRef} tabIndex={-1}>
