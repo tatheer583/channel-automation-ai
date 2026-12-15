@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import path from 'node:path'
+import { animatedCaptions, timedShots, voicePhrases } from './voice-edit.mjs'
 import { subtitles } from './subtitles.mjs'
 import { repeatedScript } from '../src/lib/editorial.mjs'
 import { generateWithGoogleTool } from './google-tools.mjs'
@@ -96,6 +97,39 @@ export async function prepare(job, folder, save, previousScripts = []) {
     job.copy = draft
     save()
   }
+  async function recordVoice() {
+    if (!existsSync(audio)) {
+      stage('Recording narration')
+      const response = await request(
+        'https://api.elevenlabs.io/v1/text-to-speech/' +
+          encodeURIComponent(env.ELEVENLABS_VOICE_ID) +
+          (job.captions ? '/with-timestamps' : ''),
+        json(
+          { text: job.copy.script, model_id: env.ELEVENLABS_MODEL || 'eleven_multilingual_v2' },
+          { 'xi-api-key': env.ELEVENLABS_API_KEY },
+        ),
+      )
+      if (job.captions) {
+        const speech = await response.json()
+        const alignment = speech.alignment || speech.normalized_alignment
+        if (!alignment?.characters?.length) throw new Error('ElevenLabs returned no subtitle timings.')
+        const cues = subtitles(alignment)
+        const phrases = voicePhrases(alignment)
+        if (phrases.length) {
+          await writeFile(path.join(folder, 'phrases.json'), JSON.stringify(phrases))
+          await writeFile(path.join(folder, 'voice.ass'), animatedCaptions(phrases, job.mode === 'motion'))
+        }
+        if (!cues) throw new Error('ElevenLabs returned no subtitle timings.')
+        await writeFile(path.join(folder, 'captions.srt'), cues)
+        await saveMedia(audio, Buffer.from(speech.audio_base64, 'base64'))
+      } else {
+        await saveMedia(audio, Buffer.from(await response.arrayBuffer()))
+      }
+    }
+  }
+
+  const timedGoogle = job.mode === 'google' && job.captions
+  if (timedGoogle) await recordVoice()
   if (!existsSync(source)) {
     if (job.mode === 'import') {
       job.status = 'awaiting source'
@@ -115,13 +149,17 @@ export async function prepare(job, folder, save, previousScripts = []) {
       await generateWithGoogleTool(job, source, save)
     } else {
       stage('Generating vertical footage')
+      const timeline = path.join(folder, 'phrases.json')
+      const directions = timedGoogle && existsSync(timeline)
+        ? timedShots(JSON.parse(await readFile(timeline, 'utf8')), await duration(audio))
+        : ''
       const result = await (
         await request(
           google + '/interactions',
           json(
             {
               model: env.GEMINI_VIDEO_MODEL || 'gemini-omni-1.2-flash',
-              input: job.copy.visual,
+              input: job.copy.visual + directions,
               response_format: { type: 'video', aspect_ratio: '9:16', duration: '15s' },
             },
             googleHeaders(),
@@ -137,38 +175,14 @@ export async function prepare(job, folder, save, previousScripts = []) {
       await saveMedia(source, Buffer.from(clip.data, 'base64'))
     }
   }
-  if (!existsSync(audio)) {
-    stage('Recording narration')
-    const response = await request(
-      'https://api.elevenlabs.io/v1/text-to-speech/' +
-        encodeURIComponent(env.ELEVENLABS_VOICE_ID) +
-        (job.captions ? '/with-timestamps' : ''),
-      json(
-        { text: job.copy.script, model_id: env.ELEVENLABS_MODEL || 'eleven_multilingual_v2' },
-        { 'xi-api-key': env.ELEVENLABS_API_KEY },
-      ),
-    )
-    if (job.captions) {
-      const speech = await response.json()
-      const cues = subtitles(speech.alignment || speech.normalized_alignment)
-      if (!cues) throw new Error('ElevenLabs returned no subtitle timings.')
-      await writeFile(path.join(folder, 'captions.srt'), cues)
-      await saveMedia(audio, Buffer.from(speech.audio_base64, 'base64'))
-    } else {
-      await saveMedia(audio, Buffer.from(await response.arrayBuffer()))
-    }
-  }
+  if (!timedGoogle) await recordVoice()
   stage('Editing final cut')
-  await render(source, audio, folder)
+  await render(source, audio, folder, job.mode)
   job.status = 'review'
   stage('Ready for your review')
 }
 
-export async function render(source, audio, folder) {
-  const output = path.resolve(folder, 'final.mp4')
-  const captions = existsSync(path.join(folder, 'captions.srt'))
-    ? ",subtitles=captions.srt:force_style='FontName=Arial,FontSize=13,Bold=1,Outline=1,Shadow=0,MarginV=48'"
-    : ''
+async function duration(file) {
   const probe = await exec('ffprobe', [
     '-v',
     'error',
@@ -176,10 +190,30 @@ export async function render(source, audio, folder) {
     'format=duration',
     '-of',
     'csv=p=0',
-    audio,
+    file,
   ])
-  const seconds = Number(probe.stdout.trim())
+  return Number(probe.stdout.trim())
+}
+
+export async function render(source, audio, folder, mode) {
+  const output = path.resolve(folder, 'final.mp4')
+  const animated = existsSync(path.join(folder, 'voice.ass'))
+  const captions = animated ? ',ass=voice.ass' : existsSync(path.join(folder, 'captions.srt'))
+    ? ",subtitles=captions.srt:force_style='FontName=Arial,FontSize=13,Bold=1,Outline=1,Shadow=0,MarginV=48'"
+    : ''
+  const seconds = await duration(audio)
   if (!(seconds >= 3 && seconds <= 90)) throw new Error('Narration must last between 3 and 90 seconds.')
+  const retime = mode === 'google' && animated
+  const speed = retime ? seconds / await duration(source) : 1
+  if (!(speed > 0 && Number.isFinite(speed))) throw new Error('Unable to read footage duration.')
+  const video = 'setpts=(PTS-STARTPTS)*' + speed +
+    ',scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30' +
+    (retime ? ',tpad=stop_mode=clone:stop_duration=1' : '') + captions
+  const filters = mode === 'motion'
+    ? '[0:v]' + video + '[base];[1:a]aformat=channel_layouts=mono,' +
+      'showwaves=s=480x100:mode=cline:rate=30:colors=0xabf7ce:scale=sqrt:draw=full,format=rgba[wave];' +
+      '[base][wave]overlay=120:790:eof_action=pass[out]'
+    : '[0:v]' + video + '[out]'
   await exec(
     'ffmpeg',
     [
@@ -188,19 +222,17 @@ export async function render(source, audio, folder) {
       '-loglevel',
       'error',
       '-y',
-      '-stream_loop',
-      '-1',
+      ...(retime ? [] : ['-stream_loop', '-1']),
       '-i',
       path.resolve(source),
       '-i',
       path.resolve(audio),
       '-map',
-      '0:v:0',
+      '[out]',
       '-map',
       '1:a:0',
-      '-vf',
-      'scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30' +
-        captions,
+      '-filter_complex',
+      filters,
       '-t',
       String(seconds),
       '-c:v',

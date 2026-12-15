@@ -499,6 +499,13 @@ describe('End-to-end production and publishing (server.mjs + providers.mjs + rea
 
     // Verify no publishing calls happened before explicit review approval.
     const preApprovalUrls = mock.calls.map((c) => c.url)
+    const videoRequest = mock.calls.findIndex(call => call.url.endsWith('/interactions'))
+    const speechRequest = mock.calls.findIndex(call => call.url.endsWith('/with-timestamps'))
+    assert.ok(speechRequest >= 0 && videoRequest > speechRequest)
+    assert.match(mock.calls[videoRequest].json.input, /"atSeconds":0,"phrase":"Sunlight/)
+    const captions = readFileSync(path.join(studio.root, created.json.id, 'voice.ass'), 'utf8')
+    assert.match(captions, /Dialogue: 0,0:00:00.00,/)
+    assert.ok(captions.includes('Sunlight'))
     assert.equal(
       preApprovalUrls.some(
         (u) =>
@@ -517,6 +524,7 @@ describe('End-to-end production and publishing (server.mjs + providers.mjs + rea
     const audioStream = info.streams.find((s) => s.codec_type === 'audio')
     assert.ok(videoStream, 'rendered final.mp4 must contain a video stream')
     assert.ok(audioStream, 'rendered final.mp4 must contain an audio stream')
+    assert.ok(Math.abs(Number(videoStream.duration) - Number(audioStream.duration)) < 0.1)
     assert.equal(videoStream.codec_name, 'h264')
     assert.equal(videoStream.width, 720)
     assert.equal(videoStream.height, 1280)

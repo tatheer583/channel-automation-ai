@@ -113,8 +113,8 @@ function DailySchedule({ plan, run, busy }: { plan: DailyPlan; run: Run; busy: b
       <div className="daily-options">
         <label>Release time · {plan.zone}<input required type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
         <label>Visuals<select value={mode} onChange={e => setMode(e.target.value)}>
-          <option value="motion">Animated captions · local render</option>
-          <option value="google">AI footage · Gemini video API access required</option>
+          <option value="motion">Voice waveform &amp; highlighted words · local render</option>
+          <option value="google">Voice-timed scenes · Gemini video API required</option>
         </select></label>
       </div>
       <div className="cut-actions"><button className="cut-submit" disabled={busy}>{plan.enabled ? 'Save schedule' : 'Start daily drafts'}</button>
@@ -404,7 +404,7 @@ export default function Production() {
                 localStorage.setItem('studio-captions', String(e.target.checked))
               }}
             />{' '}
-            Burn timed subtitles into the video
+            Highlight words as they’re spoken and time Gemini footage to the voice
           </label>
           <Destinations
             options={platforms}
